@@ -682,19 +682,37 @@ fedora_workstation_flatpak_legacy_source_ids:
   - kdenline
 fedora_workstation_disable_gnome_software_auto_updates: false
 
-# Python CLI tools. pipx is preferred over `pip install --user` on modern Fedora.
+fedora_workstation_python_tools_force: true
+# Python CLI tools. uv is preferred over `pip install --user` on modern Fedora.
 fedora_workstation_python_tools:
-  - black
-  - commitizen
-  - dtrx
-  - flake8
-  - glances
+# Utilidades generales
   - httpie
-  - icdiff
-  - pipenv
-  - rich-cli
-  - tldr
   - sqlit-tui
+  - tldr
+  - glances
+  - rich-cli
+  - icdiff
+  - dtrx
+  - tiptop
+  - xxh-xxh
+  - awktutorial
+# Hardware
+  - PyGObject
+  - solaar
+# Desarrollo Python
+  - black
+  - flake8
+  - pipreqs
+  - pipenv
+# Git
+  - commitizen
+# Ansible
+  - ansible-builder
+# Neovim
+  - neovim-remote
+# Jupyter
+  - jupyterlab
+# Debugging
   - gdbgui
 
 # Docker Engine (official Docker CE repository)
@@ -942,3 +960,4 @@ fedora_workstation_ai_npm_packages:
   - "@openai/codex"
   - "@rivolink/leaf"
   - "@ghgrab/ghgrab"
+  - "deno"

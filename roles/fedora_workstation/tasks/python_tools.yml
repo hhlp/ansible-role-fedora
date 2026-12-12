@@ -1,13 +1,49 @@
 ---
-- name: Ensure pipx is installed
+- name: Ensure uv and system dependencies are installed
+  become: true
   ansible.builtin.dnf5:
-    name: pipx
+    name: "{{ fedora_workstation_python_tools_packages }}"
     state: present
 
-- name: Install Python CLI applications with pipx
+- name: Manage Python CLI applications with uv
   become: true
   become_user: "{{ fedora_workstation_user }}"
-  community.general.pipx:
-    name: "{{ item }}"
-    state: present
-  loop: "{{ fedora_workstation_python_tools }}"
+  block:
+    - name: Get uv tools directory
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/uv
+          - tool
+          - dir
+      register: uv_tools_dir
+      changed_when: false
+      check_mode: false
+
+    - name: Install Python CLI applications with uv
+      ansible.builtin.command:
+        argv: >-
+          {{
+            ['/usr/bin/uv', 'tool', 'install']
+            + uv_force
+            + uv_dependencies
+            + [item]
+          }}
+        creates: >-
+          {{ uv_tools_dir.stdout }}/{{ item }}/uv-receipt.toml
+      vars:
+        uv_force: >-
+          {{
+            ['--force']
+            if fedora_workstation_python_tools_force
+            else []
+          }}
+        uv_dependencies: >-
+          {{
+            fedora_workstation_python_tools_extra
+            .get(item, [])
+            | map('regex_replace', '^', '--with=')
+            | list
+          }}
+      loop: "{{ fedora_workstation_python_tools }}"
+      loop_control:
+        label: "{{ item }}"

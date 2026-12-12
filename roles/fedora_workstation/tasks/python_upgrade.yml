@@ -1,0 +1,17 @@
+---
+# ansible-playbook site.yml --tags uv_upgrade
+- name: Upgrade all installed uv tools
+  become: true
+  become_user: "{{ fedora_workstation_user }}"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/uv
+      - tool
+      - upgrade
+      - --all
+  register: uv_upgrade
+  changed_when: >-
+    'Nothing to upgrade' not in uv_upgrade.stderr
+  tags:
+    - never
+    - uv_upgrade
