@@ -9,9 +9,9 @@
       - tool
       - upgrade
       - --all
-  register: uv_upgrade
+  register: fedora_workstation_uv_upgrade
   changed_when: >-
-    'Nothing to upgrade' not in uv_upgrade.stderr
+    'Nothing to upgrade' not in fedora_workstation_uv_upgrade.stderr
   tags:
     - never
     - uv_upgrade

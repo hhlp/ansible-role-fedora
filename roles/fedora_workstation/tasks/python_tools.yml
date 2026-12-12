@@ -15,7 +15,7 @@
           - /usr/bin/uv
           - tool
           - dir
-      register: uv_tools_dir
+      register: fedora_workstation_uv_tools_dir
       changed_when: false
       check_mode: false
 
@@ -29,7 +29,7 @@
             + [item]
           }}
         creates: >-
-          {{ uv_tools_dir.stdout }}/{{ item }}/uv-receipt.toml
+          {{ fedora_workstation_uv_tools_dir.stdout }}/{{ item }}/uv-receipt.toml
       vars:
         uv_force: >-
           {{
