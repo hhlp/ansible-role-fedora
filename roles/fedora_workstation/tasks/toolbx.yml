@@ -1,0 +1,65 @@
+---
+- name: Set up local Toolbx integrations
+  when: fedora_workstation_enable_toolbx | default(false) | bool
+  become: false
+  vars:
+    fedora_workstation_tbx_bin: >-
+      {{ fedora_workstation_home }}/.local/bin/tbxmanager
+  block:
+    - name: Identify the local execution account
+      ansible.builtin.command: id -un
+      check_mode: false
+      changed_when: false
+      register: fedora_workstation_tbx_identity
+
+    - name: Require the desktop account and local sources
+      ansible.builtin.assert:
+        that:
+          - fedora_workstation_tbx_identity.stdout == fedora_workstation_user
+          - fedora_workstation_user != 'root'
+          - fedora_workstation_toolbx_source is defined
+          - fedora_workstation_home == lookup('env', 'HOME')
+        fail_msg: Run locally as the desktop user, without sudo.
+
+    - name: Install user files without changing the host system
+      ansible.builtin.command:
+        argv:
+          - make
+          - -s
+          - install
+          - "PREFIX={{ fedora_workstation_home }}/.local"
+        chdir: "{{ fedora_workstation_toolbx_source }}"
+      register: fedora_workstation_tbx_install
+      changed_when: fedora_workstation_tbx_install.stdout | length > 0
+      when: not ansible_check_mode
+
+    - name: Validate profiles
+      ansible.builtin.command:
+        argv: ["{{ fedora_workstation_tbx_bin }}", validate]
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Manage desktop launchers
+      ansible.builtin.command:
+        argv:
+          - "{{ fedora_workstation_tbx_bin }}"
+          - desktop
+          - "{{ item.state | default('install') }}"
+          - "{{ item.profile }}"
+      loop: "{{ fedora_workstation_toolbx_desktops | default([]) }}"
+      register: fedora_workstation_tbx_desktop
+      changed_when: "'CHANGED ' in fedora_workstation_tbx_desktop.stdout"
+      when: not ansible_check_mode
+
+    - name: Manage optional shell and timer settings
+      ansible.builtin.command:
+        argv: ["{{ fedora_workstation_tbx_bin }}", "{{ item.key }}",
+               "{{ item.value }}"]
+      loop: >-
+        {{ fedora_workstation_toolbx_features | default({}) | dict2items }}
+      register: fedora_workstation_tbx_feature
+      changed_when: "'CHANGED ' in fedora_workstation_tbx_feature.stdout"
+      when:
+        - not ansible_check_mode
+        - item.key in ['starship', 'timer']
+        - item.value in ['enable', 'disable']

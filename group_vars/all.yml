@@ -1,5 +1,10 @@
 ---
-# Replace the empty mapping with workstation overrides when needed.
-# Unset variables inherit role defaults.
-# Keep secrets out of this file.
-{}
+fedora_workstation_enable_toolbx: true
+fedora_workstation_toolbx_desktops:
+  - profile: dev-cpp
+    state: install
+  - profile: dev-latex
+    state: install
+fedora_workstation_toolbx_features:
+  starship: enable
+  # timer: enable

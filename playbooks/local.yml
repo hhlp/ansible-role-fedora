@@ -7,3 +7,18 @@
 
   roles:
     - role: fedora_workstation
+
+- name: Set up toolbx-manager for the current desktop user
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    fedora_workstation_user: "{{ lookup('env', 'USER') }}"
+    fedora_workstation_home: "{{ lookup('env', 'HOME') }}"
+    fedora_workstation_toolbx_source: "{{ playbook_dir }}/.."
+    fedora_workstation_enable_toolbx: true
+  tasks:
+    - name: Configure Toolbx integrations
+      ansible.builtin.import_tasks: toolbx.yml
+      tags: [toolbx]

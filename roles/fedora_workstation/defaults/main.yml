@@ -100,6 +100,7 @@ fedora_workstation_package_profiles:
     - 'hyphen-es'
     - 'inxi'
     - 'jq'
+    - 'yq'
     - 'langpacks-core-es'
     - 'langpacks-core-font-es'
     - 'langpacks-en'
@@ -603,6 +604,9 @@ fedora_workstation_remote_rpm_catalog:
   - name: tuxtalk
     url: "https://github.com/ronb1964/TuxTalk/releases/download/v0.23.1/tuxtalk-0.23.1-1.x86_64.rpm"
     enabled: true
+  - name: Goose
+    url: https://github.com/aaif-goose/goose/releases/download/v1.63.0/Goose-1.63.0-1.x86_64.rpm
+    enable: true
 
 # Additional stand-alone RPM URLs that are not part of the preserved catalog.
 fedora_workstation_remote_rpms: []
