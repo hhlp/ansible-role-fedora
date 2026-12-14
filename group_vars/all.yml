@@ -1,5 +1,10 @@
 ---
+# Toolbx Manager
 fedora_workstation_enable_toolbx: true
+
+fedora_workstation_toolbx_source: >-
+  {{ fedora_workstation_home }}/Projects/toolbx-manager
+
 fedora_workstation_toolbx_desktops:
   - profile: dev-cpp
     state: install

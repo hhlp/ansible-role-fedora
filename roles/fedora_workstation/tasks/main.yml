@@ -68,6 +68,11 @@
   when: fedora_workstation_enable_packages | bool
   tags: [packages]
 
+- name: Configure Toolbx Manager
+  ansible.builtin.import_tasks: toolbx.yml
+  when: fedora_workstation_enable_toolbx | bool
+  tags: [toolbx, tbxmanager]
+
 - name: Configure Flatpak applications
   ansible.builtin.import_tasks: flatpak.yml
   when: fedora_workstation_enable_flatpak | bool

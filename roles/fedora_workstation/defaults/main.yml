@@ -18,6 +18,13 @@ fedora_workstation_enable_vscode: true
 fedora_workstation_enable_nvidia: false
 fedora_workstation_enable_ai_clis: true
 fedora_workstation_enable_specify: false
+fedora_workstation_enable_toolbx: false
+
+# Toolbx Manager
+fedora_workstation_toolbx_source: >-
+  {{ fedora_workstation_home }}/Projects/toolbx-manager
+fedora_workstation_toolbx_desktops: []
+fedora_workstation_toolbx_features: {}
 
 # Third-party repositories and tools migrated from the original repository
 fedora_workstation_enable_mongodb: false

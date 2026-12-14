@@ -1,6 +1,5 @@
 ---
 - name: Set up local Toolbx integrations
-  when: fedora_workstation_enable_toolbx | default(false) | bool
   become: false
   vars:
     fedora_workstation_tbx_bin: >-
