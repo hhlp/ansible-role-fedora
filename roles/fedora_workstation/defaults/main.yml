@@ -21,8 +21,9 @@ fedora_workstation_enable_specify: false
 fedora_workstation_enable_toolbx: false
 
 # Toolbx Manager
-fedora_workstation_toolbx_source: >-
-  {{ fedora_workstation_home }}/Projects/toolbx-manager
+fedora_workstation_toolbx_copr: hhlp/toolbx-manager
+fedora_workstation_toolbx_package: toolbx-manager
+fedora_workstation_tbx_bin: /usr/bin/tbxmanager
 fedora_workstation_toolbx_desktops: []
 fedora_workstation_toolbx_features: {}
 

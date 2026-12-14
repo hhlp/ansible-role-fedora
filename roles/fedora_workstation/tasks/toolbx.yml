@@ -1,9 +1,6 @@
 ---
-- name: Set up local Toolbx integrations
+- name: Check the Toolbx desktop account
   become: false
-  vars:
-    fedora_workstation_tbx_bin: >-
-      {{ fedora_workstation_home }}/.local/bin/tbxmanager
   block:
     - name: Identify the local execution account
       ansible.builtin.command: id -un
@@ -11,32 +8,58 @@
       changed_when: false
       register: fedora_workstation_tbx_identity
 
-    - name: Require the desktop account and local sources
+    - name: Require the desktop account
       ansible.builtin.assert:
         that:
           - fedora_workstation_tbx_identity.stdout == fedora_workstation_user
           - fedora_workstation_user != 'root'
-          - fedora_workstation_toolbx_source is defined
           - fedora_workstation_home == lookup('env', 'HOME')
         fail_msg: Run locally as the desktop user, without sudo.
 
-    - name: Install user files without changing the host system
-      ansible.builtin.command:
-        argv:
-          - make
-          - -s
-          - install
-          - "PREFIX={{ fedora_workstation_home }}/.local"
-        chdir: "{{ fedora_workstation_toolbx_source }}"
-      register: fedora_workstation_tbx_install
-      changed_when: fedora_workstation_tbx_install.stdout | length > 0
-      when: not ansible_check_mode
+- name: Install COPR module dependencies for Toolbx Manager
+  become: true
+  ansible.builtin.dnf5:
+    name:
+      - python3-dnf
+      - dnf-plugins-core
+    state: present
+  register: fedora_workstation_tbx_dependencies
+  when:
+    - fedora_workstation_enable_repositories | bool
+    - fedora_workstation_enable_copr_repositories | bool
 
+- name: Enable the Toolbx Manager COPR
+  become: true
+  community.general.copr:
+    name: "{{ fedora_workstation_toolbx_copr }}"
+    state: enabled
+  register: fedora_workstation_tbx_repo
+  when:
+    - fedora_workstation_enable_repositories | bool
+    - fedora_workstation_enable_copr_repositories | bool
+    - not ansible_check_mode or not fedora_workstation_tbx_dependencies.changed
+
+- name: Install Toolbx and Toolbx Manager packages
+  become: true
+  ansible.builtin.dnf5:
+    name:
+      - toolbox
+      - podman
+      - "{{ fedora_workstation_toolbx_package }}"
+    state: present
+  when: >-
+    not ansible_check_mode or
+    not (fedora_workstation_tbx_dependencies.changed or
+         fedora_workstation_tbx_repo.changed)
+
+- name: Configure Toolbx Manager for the desktop user
+  become: false
+  when: not ansible_check_mode
+  block:
     - name: Validate profiles
       ansible.builtin.command:
         argv: ["{{ fedora_workstation_tbx_bin }}", validate]
       changed_when: false
-      when: not ansible_check_mode
 
     - name: Manage desktop launchers
       ansible.builtin.command:
@@ -48,7 +71,6 @@
       loop: "{{ fedora_workstation_toolbx_desktops | default([]) }}"
       register: fedora_workstation_tbx_desktop
       changed_when: "'CHANGED ' in fedora_workstation_tbx_desktop.stdout"
-      when: not ansible_check_mode
 
     - name: Manage optional shell and timer settings
       ansible.builtin.command:
@@ -59,6 +81,5 @@
       register: fedora_workstation_tbx_feature
       changed_when: "'CHANGED ' in fedora_workstation_tbx_feature.stdout"
       when:
-        - not ansible_check_mode
         - item.key in ['starship', 'timer']
         - item.value in ['enable', 'disable']

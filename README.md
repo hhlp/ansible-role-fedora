@@ -131,8 +131,7 @@ The provided inventory configures `localhost` with a local connection, so editin
 ## Feature switches
 
 The active settings live in `roles/fedora_workstation/defaults/main.yml`.
-The shipped `group_vars/all.yml` contains an empty mapping. Replace `{}` with
-the settings you want to override for `site.yml`.
+Override role defaults in `group_vars/all.yml` for `site.yml`.
 
 For example, enable Python CLI tools and select a smaller package profile set:
 
@@ -209,9 +208,30 @@ List available tags:
 ansible-playbook site.yml --list-tags
 ```
 
+## Toolbx Manager
+
+Toolbx Manager is disabled by default. Before enabling it, verify that
+`hhlp/toolbx-manager` publishes the `toolbx-manager` RPM for your Fedora release.
+Override `fedora_workstation_toolbx_copr`, `fedora_workstation_toolbx_package`
+and `fedora_workstation_tbx_bin` if your packaging differs.
+
+Set `fedora_workstation_enable_toolbx: true` in `group_vars/all.yml` and run
+
+```bash
+ansible-playbook site.yml --tags toolbx --ask-become-pass
+```
+
+The role enables the COPR and installs toolbox, Podman and the manager with
+DNF5. If either repository switch is off, the RPM must already be installed
+or available from an enabled repository. Run the playbook as the desktop
+user. The role runs `/usr/bin/tbxmanager` without privilege escalation to
+validate profiles and configure launchers, Starship and the optional timer.
+Check mode skips user commands and package resolution when the repository
+or its dependencies would first need to be installed.
+
 ## GitHub Spec Kit
 
-Replace `{}` in `group_vars/all.yml` with `fedora_workstation_enable_specify: true` to
+Set `fedora_workstation_enable_specify: true` in `group_vars/all.yml` to
 include Spec Kit in the workstation setup. The role installs Git and `uv`
 with DNF5, then installs `specify-cli` from
 [GitHub](https://github.com/github/spec-kit) into the workstation user's
