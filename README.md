@@ -2,20 +2,22 @@
 
 A production-style Ansible project for configuring a Fedora workstation from a clean installation. It modernizes the original `hhlp/ansible-role-fedora` repository into a reusable role with feature switches, tags, validation, idempotent modules, dependency management, linting, and CI.
 
-## What changed from the original repository
+## Start here
 
-The original project mixed several standalone playbooks for Fedora packages/repositories, Flatpak, Python packages, Docker, and VS Code. This version keeps those functional areas but consolidates them behind one role and one entry point.
+[First run](#first-run) · [Make targets](#make-targets) · [Tags](#tags) ·
+[Toolbx Manager](#toolbx-manager) · [Troubleshooting](#troubleshooting) ·
+[GitHub Actions](#github-actions)
 
-Important modernization decisions:
+Run `site.yml` as your desktop user. It imports [the local play](playbooks/local.yml),
+loads [workstation overrides](group_vars/all.yml) and applies the
+[fedora_workstation role](roles/fedora_workstation/tasks/main.yml) to localhost.
+Ansible uses sudo for system changes. Keep your normal user account and HOME
+when starting Ansible so that user integrations target the correct account.
 
-- Uses fully qualified Ansible collection names (`ansible.builtin.*`, `community.general.*`).
-- Uses `ansible.builtin.dnf5` for modern Fedora package management.
-- Uses `pipx` for end-user Python CLI applications instead of a large `pip install --user` command.
-- Installs Docker Engine using Docker's Fedora repository and the current `docker-compose-plugin` / `docker-buildx-plugin` packages.
-- Removes Docker Machine and its KVM driver; both belonged to the old Docker Machine workflow.
-- Makes third-party repositories, direct remote RPMs, NVIDIA, Docker, VS Code, and AI CLI tooling explicit features rather than unavoidable steps.
-- Uses role defaults plus `group_vars` instead of hard-coding workstation choices in tasks.
-- Adds `ansible-lint`, `yamllint`, syntax checks, check mode, tags, and GitHub Actions CI.
+**Review the defaults before applying.** A full run can change the hostname
+to `FedoraBox`, enable third-party repositories, install remote RPMs, run
+upstream installers and configure Docker, VS Code and global npm tools.
+Use the [tag reference](#tags) to start with a smaller selection.
 
 ## Supported target
 
@@ -29,115 +31,142 @@ fedora_workstation_supported_releases:
 
 Individual third-party vendors may support fewer Fedora releases than Fedora itself. Review enabled repositories before upgrading Fedora.
 
-## Controller requirements
+## First run
 
-Recommended:
+### 1. Prepare Fedora
 
-- Python 3.11+
-- `ansible-core >= 2.18`
-- `community.general >= 13`
-- `ansible.posix >= 2`
-
-On Fedora:
+Install the controller tools and the system dependencies used by
+`community.general.copr`. The general repository tasks run before the
+Toolbx block, so they cannot rely on its dependency installation.
 
 ```bash
-sudo dnf install ansible-core git python3-pip
+sudo dnf install git make ansible-core python3-dnf dnf-plugins-core
+git clone https://github.com/hhlp/ansible-role-fedora.git
+cd ansible-role-fedora
 ```
 
-Install required Ansible collections:
+If you already cloned the project, start in its root directory. Run the
+following commands without `sudo`. The [inventory](inventory/hosts.yml)
+uses a local connection and the Python interpreter running Ansible.
+
+### 2. Install collections before listing tags
+
+```bash
+make requirements
+make syntax
+make list-tags
+```
+
+`make requirements` runs the following command from the [Makefile](Makefile).
 
 ```bash
 ansible-galaxy collection install -r requirements.yml -p .ansible/collections
 ```
 
-For development/linting:
+[requirements.yml](requirements.yml) requests `community.general >=13.0.0,<14.0.0`
+and `ansible.posix >=2.0.0,<3.0.0`. These downloads live in the ignored
+`.ansible/collections` directory. Repeat this step in each new clone and
+after changes to the collection requirements.
+
+### 3. Select features and preview changes
+
+Review [role defaults](roles/fedora_workstation/defaults/main.yml), then
+edit [group_vars/all.yml](group_vars/all.yml). Keep the existing Toolbx
+settings unless you intend to change them. Inspect a subset first.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-ansible-galaxy collection install -r requirements.yml -p .ansible/collections
+ansible-playbook site.yml --list-tasks --tags packages
+ansible-playbook site.yml --tags packages --check --diff --ask-become-pass
 ```
+
+For a full workstation preview, run `make check`. Check mode may skip
+commands or encounter dependencies that would only exist after installation.
+Review the selected tasks and any failures before applying changes.
+
+### 4. Apply the reviewed scope
+
+For the package selection above, run
+
+```bash
+ansible-playbook site.yml --tags packages --ask-become-pass
+```
+
+Use `make apply` only after reviewing the **full** configuration. A previous
+`--tags` selection does not carry over to another invocation.
+
+## Make targets
+
+| Target | What it does |
+| --- | --- |
+| `make requirements` | Install the two Ansible collections into this clone. |
+| `make syntax` | Parse `site.yml` with `--syntax-check`. |
+| `make list-tags` | List tags exposed by `site.yml`. |
+| `make lint` | Run `yamllint .` and `ansible-lint` with the [development tools](#github-actions). |
+| `make check` | Preview the entire play with `--check --diff --ask-become-pass`. |
+| `make apply` | Apply the entire play with `--ask-become-pass`. |
+
+The targets are independent. Run `make requirements` before syntax, tag
+or lint checks. After updating a clean checkout, repeat the checks.
+
+```bash
+git pull --ff-only
+make requirements
+make syntax
+make list-tags
+```
+
+## Troubleshooting
+
+### Ansible cannot resolve community.general.copr
+
+If `--list-tags` reports `couldn't resolve module/action 'community.general.copr'`
+in [repositories.yml](roles/fedora_workstation/tasks/repositories.yml),
+Ansible cannot load the module while parsing static imports. This happens
+before it evaluates feature switches or contacts a COPR project.
+
+From the directory containing [ansible.cfg](ansible.cfg), check the active
+configuration, reinstall the collections and verify module discovery.
+
+```bash
+ansible --version
+ansible-config dump --only-changed
+make requirements
+ansible-galaxy collection list -p .ansible/collections
+ansible-doc -t module community.general.copr
+make syntax
+make list-tags
+```
+
+Check that `ansible --version` reports this clone's `ansible.cfg`.
+It sets `collections_path = .ansible/collections` and
+`collections_scan_sys_path = False`. A global installation can therefore
+be invisible. Check for environment overrides and use the same environment
+for `ansible-galaxy`, `ansible-doc` and `ansible-playbook`.
+
+If module discovery succeeds but execution fails importing `dnf`, verify
+`python3-dnf` and `dnf-plugins-core` on Fedora. A virtual environment used
+for linting may lack system Python bindings. Use the Fedora controller
+environment for workstation changes.
 
 ## Repository layout
 
-```text
-.
-├── ansible.cfg
-├── inventory/
-│   └── hosts.yml
-├── group_vars/
-│   └── all.yml
-├── playbooks/
-│   ├── local.yml
-│   └── workstation.yml
-├── roles/
-│   └── fedora_workstation/
-│       ├── defaults/main.yml
-│       ├── handlers/main.yml
-│       ├── meta/main.yml
-│       └── tasks/
-│           ├── main.yml
-│           ├── validate.yml
-│           ├── base.yml
-│           ├── repositories.yml
-│           ├── mongodb.yml
-│           ├── github_cli.yml
-│           ├── browsers.yml
-│           ├── balena.yml
-│           ├── remote_access.yml
-│           ├── warp.yml
-│           ├── hashicorp.yml
-│           ├── shell.yml
-│           ├── local_tools.yml
-│           ├── optional_installers.yml
-│           ├── packages.yml
-│           ├── flatpak.yml
-│           ├── python_tools.yml
-│           ├── docker.yml
-│           ├── vscode.yml
-│           ├── nvidia.yml
-│           ├── ai.yml
-│           └── specify.yml
-├── requirements.yml
-├── requirements-dev.txt
-├── .ansible-lint
-├── .yamllint.yml
-├── Makefile
-└── site.yml
-```
-
-## First run
-
-Clone the repository, install collections, review
-`roles/fedora_workstation/defaults/main.yml` and any overrides in
-`group_vars/all.yml`, then run check mode first:
-
-```bash
-git clone https://github.com/hhlp/ansible-role-fedora.git
-cd ansible-role-fedora
-ansible-galaxy collection install -r requirements.yml -p .ansible/collections
-ansible-playbook site.yml --check --diff --ask-become-pass
-```
-
-Apply the configuration:
-
-```bash
-ansible-playbook site.yml --ask-become-pass
-```
-
-The provided inventory configures `localhost` with a local connection, so editing `/etc/ansible/hosts` is not required.
+| Path | Purpose |
+| --- | --- |
+| [site.yml](site.yml) and [playbooks/local.yml](playbooks/local.yml) | Local entry point and explicit workstation overrides. |
+| [playbooks/workstation.yml](playbooks/workstation.yml) | Separate play for a `workstation` inventory group. The supplied inventory defines only localhost. |
+| [defaults/main.yml](roles/fedora_workstation/defaults/main.yml) | Feature switches, package profiles and software catalogs. |
+| [tasks/main.yml](roles/fedora_workstation/tasks/main.yml) | Static imports, execution order, conditions and tags. |
+| [handlers](roles/fedora_workstation/handlers/) | Service handlers. |
+| [CI workflow](.github/workflows/ansible-lint.yml) | Automated checks on pushes and pull requests. |
 
 ## Feature switches
 
 The active settings live in `roles/fedora_workstation/defaults/main.yml`.
 Override role defaults in `group_vars/all.yml` for `site.yml`.
 
-For example, enable Python CLI tools and select a smaller package profile set:
+For example, select a smaller package profile set and add Podman:
 
 ```yaml
-fedora_workstation_enable_python_tools: true
-
 fedora_workstation_profiles:
   - base
   - development
@@ -188,27 +217,85 @@ The legacy source list remains available in `group_vars/legacy-package-catalog.y
 
 ## Tags
 
-Run only selected parts of the configuration:
+The 36 tags below follow the import order in [tasks/main.yml](roles/fedora_workstation/tasks/main.yml).
+Each switch name in the table takes the prefix `fedora_workstation_enable_`.
+For example, `python_tools` means `fedora_workstation_enable_python_tools`.
+Where several switches appear, any enabled switch selects the block and
+individual tasks can have extra conditions. Defaults follow the same order.
+
+| Tags on the import | Task file | Switch suffixes | Defaults |
+| --- | --- | --- | --- |
+| `always` | [validate.yml](roles/fedora_workstation/tasks/validate.yml) | — | Always |
+| `base` | [base.yml](roles/fedora_workstation/tasks/base.yml) | — | Selected by tag or full run |
+| `repositories`, `repos`, `copr`, `remote_rpms` | [repositories.yml](roles/fedora_workstation/tasks/repositories.yml) | `repositories` | on |
+| `mongodb` | [mongodb.yml](roles/fedora_workstation/tasks/mongodb.yml) | `mongodb` | off |
+| `github_cli`, `gh` | [github_cli.yml](roles/fedora_workstation/tasks/github_cli.yml) | `github_cli` | on |
+| `browsers` | [browsers.yml](roles/fedora_workstation/tasks/browsers.yml) | `browsers` | on |
+| `balena`, `etcher` | [balena.yml](roles/fedora_workstation/tasks/balena.yml) | `balena_etcher` | off |
+| `anydesk`, `remote_access` | [remote_access.yml](roles/fedora_workstation/tasks/remote_access.yml) | `anydesk` | off |
+| `warp` | [warp.yml](roles/fedora_workstation/tasks/warp.yml) | `warp` | on |
+| `hashicorp`, `terraform` | [hashicorp.yml](roles/fedora_workstation/tasks/hashicorp.yml) | `terraform` | on |
+| `shell`, `zsh` | [shell.yml](roles/fedora_workstation/tasks/shell.yml) | `oh_my_zsh`, `zplug` | on, on |
+| `local_tools`, `acl_restore`, `kompose`, `dysk`, `wcurl` | [local_tools.yml](roles/fedora_workstation/tasks/local_tools.yml) | `acl_restore`, `local_kompose`, `dysk`, `wcurl` | off, on, on, on |
+| `packages` | [packages.yml](roles/fedora_workstation/tasks/packages.yml) | `packages` | on |
+| `toolbx`, `tbxmanager` | [toolbx.yml](roles/fedora_workstation/tasks/toolbx.yml) | `toolbx` | off |
+| `flatpak` | [flatpak.yml](roles/fedora_workstation/tasks/flatpak.yml) | `flatpak` | on |
+| `python`, `pipx` | [python_tools.yml](roles/fedora_workstation/tasks/python_tools.yml) | `python_tools` | off |
+| `docker` | [docker.yml](roles/fedora_workstation/tasks/docker.yml) | `docker` | on |
+| `vscode` | [vscode.yml](roles/fedora_workstation/tasks/vscode.yml) | `vscode` | on |
+| `nvidia` | [nvidia.yml](roles/fedora_workstation/tasks/nvidia.yml) | `nvidia` | off |
+| `ai` | [ai.yml](roles/fedora_workstation/tasks/ai.yml) | `ai_clis` | on |
+| `specify` | [specify.yml](roles/fedora_workstation/tasks/specify.yml) | `specify` | off |
+| `optional_installers` | [optional_installers.yml](roles/fedora_workstation/tasks/optional_installers.yml) | `superfile`, `fx`, `doggo`, `antigravity_cli`, `warp_agent_cli` | on, on, on, on, on |
+
+- Tags on one row select the **same imported file**. For example, `--tags copr`
+  can also configure RPM Fusion, repository files and remote RPMs.
+  Likewise, `--tags dysk` can run other enabled local tools.
+- `always` validates Fedora and resolves the desktop account even on a
+  targeted run. `base` handles hostname, metadata and optional upgrades.
+- A tag selects tasks while `when` still decides whether they run.
+  `--list-tasks` shows candidates, including tasks that may later be skipped.
+- A comma-separated list selects the union of tags. Execution follows the
+  role order. Skipping a shared tag excludes its entire imported group.
 
 ```bash
-ansible-playbook site.yml --tags packages --ask-become-pass
-ansible-playbook site.yml --tags flatpak --ask-become-pass
-ansible-playbook site.yml --tags docker --ask-become-pass
-ansible-playbook site.yml --tags vscode --ask-become-pass
-ansible-playbook site.yml --tags mongodb --ask-become-pass
-ansible-playbook site.yml --tags github_cli --ask-become-pass
-ansible-playbook site.yml --tags terraform --ask-become-pass
-ansible-playbook site.yml --tags browsers --ask-become-pass
-ansible-playbook site.yml --tags shell --ask-become-pass
+make list-tags
+ansible-playbook site.yml --list-tasks --tags repos,packages
+ansible-playbook site.yml --tags gh,terraform --check --diff --ask-become-pass
+ansible-playbook site.yml --skip-tags optional_installers,ai --list-tasks
 ```
 
-List available tags:
-
-```bash
-ansible-playbook site.yml --list-tags
-```
+The `python` tag manages [uv applications](#python-tools). The `python`
+package profile belongs to `packages`. Likewise, `toolbx` and `tbxmanager`
+select the manager integration, while `copr` selects the general repository block.
 
 ## Toolbx Manager
+
+The role installs an RPM through DNF5. It no longer needs a source checkout,
+`fedora_workstation_toolbx_source` or `make install`. The system executable
+defaults to `/usr/bin/tbxmanager`. A previous copy in `~/.local/bin` can
+still take precedence in an interactive shell. Compare `type -a tbxmanager`
+with `rpm -qf /usr/bin/tbxmanager` after installation.
+
+The shipped [local settings](group_vars/all.yml) select desktop launchers
+for `dev-cpp` and `dev-latex`, enable Starship and leave the timer unmanaged.
+These settings take effect only when the feature is enabled. The role does
+not build images or create containers.
+
+```yaml
+fedora_workstation_enable_toolbx: false
+fedora_workstation_toolbx_copr: hhlp/toolbx-manager
+fedora_workstation_toolbx_package: toolbx-manager
+fedora_workstation_tbx_bin: /usr/bin/tbxmanager
+fedora_workstation_toolbx_desktops:
+  - profile: dev-cpp
+    state: install
+  - profile: dev-latex
+    state: install
+fedora_workstation_toolbx_features:
+  starship: enable
+  # timer: enable
+```
 
 Toolbx Manager is disabled by default. Before enabling it, verify that
 `hhlp/toolbx-manager` publishes the `toolbx-manager` RPM for your Fedora release.
@@ -222,7 +309,8 @@ ansible-playbook site.yml --tags toolbx --ask-become-pass
 ```
 
 The role enables the COPR and installs toolbox, Podman and the manager with
-DNF5. If either repository switch is off, the RPM must already be installed
+DNF5. If either `fedora_workstation_enable_repositories` or
+`fedora_workstation_enable_copr_repositories` is off, the RPM must already be installed
 or available from an enabled repository. Run the playbook as the desktop
 user. The role runs `/usr/bin/tbxmanager` without privilege escalation to
 validate profiles and configure launchers, Starship and the optional timer.
@@ -245,13 +333,19 @@ ansible-playbook site.yml --tags specify -e '{"fedora_workstation_enable_specify
 
 ## RPM Fusion and COPR
 
-RPM Fusion is enabled by default because many workstation/media packages rely on it. Disable it if you want a Fedora-only system:
+The general repository block enables RPM Fusion, COPR projects and remote
+RPM installation by default. Review the 18 COPR entries and the configured
+repository files in [defaults/main.yml](roles/fedora_workstation/defaults/main.yml).
+To turn off these three sources while keeping configured repository files,
+set the following overrides.
 
 ```yaml
 fedora_workstation_enable_rpmfusion: false
+fedora_workstation_enable_copr_repositories: false
+fedora_workstation_enable_remote_rpms: false
 ```
 
-COPR repositories are opt-in:
+To select a smaller COPR list, leave COPR enabled and replace the list.
 
 ```yaml
 fedora_workstation_copr_repositories:
@@ -261,13 +355,24 @@ fedora_workstation_copr_repositories:
     project: lazygit
 ```
 
-Do not blindly copy old COPR entries: projects can disappear, change ownership, or become unnecessary when packages move into Fedora.
+Disabling a switch skips setup. It does not remove existing repositories.
+Feature-specific repositories such as Docker also have their own switches.
 
 ## Remote RPMs
 
-Direct remote RPM URLs are intentionally empty by default. Version-pinned RPM links age quickly and are a common source of broken fresh-install playbooks.
+The role combines entries marked `enabled: true` in
+`fedora_workstation_remote_rpm_catalog` with `fedora_workstation_remote_rpms`
+and removes duplicate URLs. The extra list starts empty, but the catalog
+includes enabled, version-pinned URLs. Review them before a fresh install.
+Set `fedora_workstation_enable_remote_rpms: false` to skip both lists.
 
-If a vendor provides a stable, trusted URL:
+**Catalog check before a full run.** Two entries currently need review.
+`protonvpn-release-1.0.1` uses `enabled: ture`, and `Goose` uses `enable`
+instead of `enabled`. The first fails the boolean filter and the second can
+raise an undefined attribute error. To skip catalog processing until you
+review those entries, set `fedora_workstation_enable_remote_rpms: false`.
+
+For an additional trusted URL, use the extra list.
 
 ```yaml
 fedora_workstation_remote_rpms:
@@ -277,21 +382,6 @@ fedora_workstation_remote_rpms:
 Prefer a signed vendor repository over a direct RPM whenever one is available.
 
 ## Third-party repositories and migrated tools
-
-The original repository's normal third-party repository/tool layer is implemented as real role tasks rather than being left as README-only examples.
-
-| Feature | Task file | Main switch | Tag |
-| --- | --- | --- | --- |
-| MongoDB 8.0 tools | `tasks/mongodb.yml` | `fedora_workstation_enable_mongodb` | `mongodb` |
-| GitHub CLI | `tasks/github_cli.yml` | `fedora_workstation_enable_github_cli` | `github_cli` |
-| Brave / Edge / Vivaldi | `tasks/browsers.yml` | `fedora_workstation_enable_browsers` | `browsers` |
-| Balena Etcher | `tasks/balena.yml` | `fedora_workstation_enable_balena_etcher` | `balena` |
-| AnyDesk | `tasks/remote_access.yml` | `fedora_workstation_enable_anydesk` | `anydesk` |
-| Warp terminal | `tasks/warp.yml` | `fedora_workstation_enable_warp` | `warp` |
-| HashiCorp / Terraform | `tasks/hashicorp.yml` | `fedora_workstation_enable_terraform` | `terraform` |
-| Oh My Zsh / plugins / zplug | `tasks/shell.yml` | `fedora_workstation_enable_oh_my_zsh` | `shell` |
-| ACL / kompose / dysk / wcurl | `tasks/local_tools.yml` | feature-specific switches | `local_tools` |
-| Script-based optional tools | `tasks/optional_installers.yml` | feature-specific switches | `optional_installers` |
 
 ### MongoDB 8.0
 
@@ -353,7 +443,7 @@ fedora_workstation_enable_wcurl: true
 
 ### Optional installer scripts
 
-The original source also uses upstream shell installers for Superfile, `fx`, `doggo`, Antigravity CLI, and Warp Agent CLI. They are preserved but disabled by default because mutable `curl | shell` installation is less reproducible than signed RPMs, Git checkouts, or fixed downloads.
+The original source also uses upstream shell installers for Superfile, `fx`, `doggo`, Antigravity CLI, and Warp Agent CLI. All five switches are enabled by default. Review these scripts before applying the role. To skip them, use the following overrides.
 
 ```yaml
 fedora_workstation_enable_superfile: false
@@ -383,22 +473,37 @@ fedora_workstation_flatpak_method: system
 
 ## Python tools
 
-Fedora increasingly protects its system Python environment. CLI applications are therefore installed with `pipx` rather than `pip --user`:
+Both `python` and the compatibility tag `pipx` run
+[python_tools.yml](roles/fedora_workstation/tasks/python_tools.yml).
+It installs applications with `/usr/bin/uv tool install` as the desktop user.
+This feature is off by default. Supply both `fedora_workstation_python_tools_packages`
+and `fedora_workstation_python_tools_extra` when enabling it, as the current
+role defaults omit these two variables.
 
 ```yaml
 fedora_workstation_enable_python_tools: true
+fedora_workstation_python_tools_packages:
+  - uv
+fedora_workstation_python_tools_extra: {}
 fedora_workstation_python_tools:
   - black
-  - commitizen
-  - flake8
   - httpie
 ```
 
-For scientific/data-science libraries, prefer a project virtual environment, `uv`, Conda/Mamba, or Fedora RPM packages instead of installing them globally through this workstation role.
+```bash
+ansible-playbook site.yml --tags python --ask-become-pass
+uv tool list
+```
+
+The role checks for a tool receipt before installation. On a clean host,
+check mode can fail at `uv tool dir` if uv is not installed yet.
+[python_upgrade.yml](roles/fedora_workstation/tasks/python_upgrade.yml) defines
+`never` and `uv_upgrade`, but the main role does not import it. To upgrade
+all tools managed by uv for your user, run `uv tool upgrade --all` directly.
 
 ## Docker
 
-Enable Docker explicitly:
+Docker is enabled by default. Set this switch to `false` to skip it.
 
 ```yaml
 fedora_workstation_enable_docker: true
@@ -433,13 +538,13 @@ Users added to the `docker` group gain root-equivalent control through the Docke
 
 ## Visual Studio Code
 
-Enable VS Code explicitly:
+VS Code is enabled by default. Set this switch to `false` to skip it.
 
 ```yaml
 fedora_workstation_enable_vscode: true
 ```
 
-The complete historical extension list is preserved as a profile-based catalog. The source list contains 165 entries and resolves to 159 unique extension IDs after de-duplication.
+The extension catalog groups 163 distinct extension IDs into 17 profiles.
 
 The available VS Code profiles are:
 
@@ -486,7 +591,7 @@ fedora_workstation_vscode_extra_extensions:
   - tamasfe.even-better-toml
 ```
 
-The older `fedora_workstation_vscode_extensions` variable is retained as a compatibility list and is merged with the selected profiles and extras. The six duplicate occurrences from the source list are preserved separately in `fedora_workstation_vscode_duplicate_extensions` for audit only.
+The older `fedora_workstation_vscode_extensions` variable is retained as a compatibility list and is merged with the selected profiles and extras. Historical duplicates are preserved separately in `fedora_workstation_vscode_duplicate_extensions` for audit only.
 
 At runtime the role validates requested profile names, expands the profile lists, de-duplicates the requested set, queries `code --list-extensions`, and installs only missing extensions for `fedora_workstation_user`. User `settings.json`, keybindings, and snippets are deliberately not overwritten by default.
 
@@ -502,7 +607,7 @@ The role assumes RPM Fusion Nonfree is enabled. Secure Boot systems may also req
 
 ## AI command-line tools
 
-AI CLIs are optional because they change frequently and may have separate authentication/subscription requirements:
+The AI block is enabled by default and installs the latest configured npm packages globally. Review authentication and subscription requirements before use.
 
 ```yaml
 fedora_workstation_enable_ai_clis: true
@@ -510,29 +615,33 @@ fedora_workstation_enable_ai_clis: true
 
 They are installed with npm from the package names in `fedora_workstation_ai_npm_packages`.
 
-## Quality checks
+## GitHub Actions
 
-Run:
+[Ansible quality](.github/workflows/ansible-lint.yml) runs on pushes and pull
+requests. The [lint job](https://github.com/hhlp/ansible-role-fedora/actions/workflows/ansible-lint.yml)
+checks out the repository on Ubuntu, sets up Python 3.12, installs
+[development dependencies](requirements-dev.txt) and collections, then
+runs YAML lint, Ansible lint and the syntax check in that order.
+
+To reproduce the checks locally, use a separate development environment.
+The project requests `ansible-core>=2.18,<2.21`, `ansible-lint>=25.0`
+and `yamllint>=1.35`. Use Python 3.12 to match CI.
 
 ```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
 make requirements
-make syntax
 make lint
+make syntax
+make list-tags
+deactivate
 ```
 
-Before applying workstation changes:
-
-```bash
-make check
-```
-
-Then:
-
-```bash
-make apply
-```
-
-CI runs YAML lint, Ansible lint, and a syntax check on pushes and pull requests.
+The last tag listing is an additional local check. CI installs its own
+collections on each run, so a green job can coexist with missing collections
+in a local clone. CI does not apply the role, check RPM availability or test
+the Fedora desktop session. Run `make check` on the target before applying.
 
 ## Idempotency
 
@@ -561,25 +670,9 @@ Keep feature-specific packages with their feature (Docker, NVIDIA, VS Code, etc.
 - Treat Docker group membership as privileged access.
 - Pin collection ranges and test upgrades in CI before deploying them broadly.
 
-## License
+## Software catalogs
 
-Use the same license as the repository after confirming the original project's intended license. If publishing this rewrite as a new project, MIT is a common choice for Ansible roles, but the repository owner should make that decision explicitly.
-
-
----
-
-# Complete migrated software catalogs
-
-The current role preserves the complete software catalogs from the original repository for the three categories that are easy to lose during refactoring: COPR repositories, stand-alone remote RPM files, and Flatpak applications.
-
-## COPR repositories
-
-The role contains all 12 COPR definitions from the source repository and enables them through `community.general.copr` when `fedora_workstation_enable_copr_repositories: true`. The catalog includes bottom, choose, gping, lazydocker, starship, yumex-ng, password-store, lazygit, onefetch, rubygem-taskjuggler, Command Line Assistant, and dnf-ui.
-
-## Stand-alone RPM packages
-
-All 25 unique remote RPM URLs from the source repository are retained in `fedora_workstation_remote_rpm_catalog`. The original source contains 27 entries because the Proton Mail desktop RPM occurs three times. Stable/latest URLs are enabled by default; version-pinned and Fedora-version-pinned URLs are retained with `enabled: false` until they are explicitly reviewed for compatibility. Additional URLs can be placed in `fedora_workstation_remote_rpms`.
-
-## Flatpak applications
-
-The complete source Flatpak catalog is retained. Duplicate `org.shotcut.Shotcut` was de-duplicated. The source aliases `krita` and `kdenline` are normalized to `org.kde.krita` and `org.kde.kdenlive`. `com.microsoft.Teams.flatpakref`, `krita`, and `kdenline` are also retained under `fedora_workstation_flatpak_legacy_source_ids` for audit/migration purposes rather than being passed as current application IDs.
+The [role defaults](roles/fedora_workstation/defaults/main.yml) contain
+the COPR, remote RPM and Flatpak catalogs. Review these lists together with
+your selected package profiles. The Flatpak legacy source IDs are retained
+for migration reference. Use current application IDs for installation.
