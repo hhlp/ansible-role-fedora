@@ -217,7 +217,7 @@ The legacy source list remains available in `group_vars/legacy-package-catalog.y
 
 ## Tags
 
-The 36 tags below follow the import order in [tasks/main.yml](roles/fedora_workstation/tasks/main.yml).
+The 38 tags below follow the import order in [tasks/main.yml](roles/fedora_workstation/tasks/main.yml).
 Each switch name in the table takes the prefix `fedora_workstation_enable_`.
 For example, `python_tools` means `fedora_workstation_enable_python_tools`.
 Where several switches appear, any enabled switch selects the block and
@@ -241,6 +241,7 @@ individual tasks can have extra conditions. Defaults follow the same order.
 | `toolbx`, `tbxmanager` | [toolbx.yml](roles/fedora_workstation/tasks/toolbx.yml) | `toolbx` | off |
 | `flatpak` | [flatpak.yml](roles/fedora_workstation/tasks/flatpak.yml) | `flatpak` | on |
 | `python`, `pipx` | [python_tools.yml](roles/fedora_workstation/tasks/python_tools.yml) | `python_tools` | off |
+| `uv_upgrade`, `never` | [python_upgrade.yml](roles/fedora_workstation/tasks/python_upgrade.yml) | — | Explicit `--tags uv_upgrade` only |
 | `docker` | [docker.yml](roles/fedora_workstation/tasks/docker.yml) | `docker` | on |
 | `vscode` | [vscode.yml](roles/fedora_workstation/tasks/vscode.yml) | `vscode` | on |
 | `nvidia` | [nvidia.yml](roles/fedora_workstation/tasks/nvidia.yml) | `nvidia` | off |
@@ -366,12 +367,6 @@ and removes duplicate URLs. The extra list starts empty, but the catalog
 includes enabled, version-pinned URLs. Review them before a fresh install.
 Set `fedora_workstation_enable_remote_rpms: false` to skip both lists.
 
-**Catalog check before a full run.** Two entries currently need review.
-`protonvpn-release-1.0.1` uses `enabled: ture`, and `Goose` uses `enable`
-instead of `enabled`. The first fails the boolean filter and the second can
-raise an undefined attribute error. To skip catalog processing until you
-review those entries, set `fedora_workstation_enable_remote_rpms: false`.
-
 For an additional trusted URL, use the extra list.
 
 ```yaml
@@ -476,9 +471,10 @@ fedora_workstation_flatpak_method: system
 Both `python` and the compatibility tag `pipx` run
 [python_tools.yml](roles/fedora_workstation/tasks/python_tools.yml).
 It installs applications with `/usr/bin/uv tool install` as the desktop user.
-This feature is off by default. Supply both `fedora_workstation_python_tools_packages`
-and `fedora_workstation_python_tools_extra` when enabling it, as the current
-role defaults omit these two variables.
+Installation is off by default. The role installs the `uv` RPM and uses
+an empty mapping for per-tool dependencies unless you override these
+defaults. For example, to install only Black and HTTPie, use the following
+settings in `group_vars/all.yml`.
 
 ```yaml
 fedora_workstation_enable_python_tools: true
@@ -497,9 +493,21 @@ uv tool list
 
 The role checks for a tool receipt before installation. On a clean host,
 check mode can fail at `uv tool dir` if uv is not installed yet.
-[python_upgrade.yml](roles/fedora_workstation/tasks/python_upgrade.yml) defines
-`never` and `uv_upgrade`, but the main role does not import it. To upgrade
-all tools managed by uv for your user, run `uv tool upgrade --all` directly.
+
+### Upgrade installed uv tools
+
+With `/usr/bin/uv` already installed, run the following command as the
+desktop user to upgrade **all** their uv tools, including tools outside
+the role's installation list.
+
+```bash
+ansible-playbook site.yml --tags uv_upgrade --ask-become-pass
+```
+
+This runs `uv tool upgrade --all` independently of the Python installation
+switch. The `never` tag excludes it from routine runs. The task also checks
+for an explicit `uv_upgrade` selection, so `--tags python`, `--tags pipx`
+and `--tags never` alone cannot trigger an upgrade.
 
 ## Docker
 

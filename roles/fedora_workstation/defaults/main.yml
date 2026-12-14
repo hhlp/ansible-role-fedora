@@ -551,7 +551,7 @@ fedora_workstation_remote_rpm_catalog:
     enabled: true
   - name: protonvpn-release-1.0.1
     url: "https://protonvpn.com/download/protonvpn-stable-release-1.0.1-1.noarch.rpm"
-    enabled: ture
+    enabled: true
   - name: protonmail-bridge-2.1.1
     url: "https://protonmail.com/download/bridge/protonmail-bridge-2.1.1-1.x86_64.rpm"
     enabled: true
@@ -614,7 +614,7 @@ fedora_workstation_remote_rpm_catalog:
     enabled: true
   - name: Goose
     url: https://github.com/aaif-goose/goose/releases/download/v1.63.0/Goose-1.63.0-1.x86_64.rpm
-    enable: true
+    enabled: true
 
 # Additional stand-alone RPM URLs that are not part of the preserved catalog.
 fedora_workstation_remote_rpms: []
@@ -694,6 +694,9 @@ fedora_workstation_flatpak_legacy_source_ids:
   - kdenline
 fedora_workstation_disable_gnome_software_auto_updates: false
 
+fedora_workstation_python_tools_packages:
+  - uv
+fedora_workstation_python_tools_extra: {}
 fedora_workstation_python_tools_force: true
 # Python CLI tools. uv is preferred over `pip install --user` on modern Fedora.
 fedora_workstation_python_tools:

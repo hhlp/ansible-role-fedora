@@ -83,6 +83,11 @@
   when: fedora_workstation_enable_python_tools | bool
   tags: [python, pipx]
 
+- name: Upgrade existing uv tools on explicit request
+  ansible.builtin.import_tasks: python_upgrade.yml
+  when: "'uv_upgrade' in ansible_run_tags"
+  tags: [never, uv_upgrade]
+
 - name: Install Docker Engine
   ansible.builtin.import_tasks: docker.yml
   when: fedora_workstation_enable_docker | bool

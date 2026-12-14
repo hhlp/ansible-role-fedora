@@ -12,6 +12,3 @@
   register: fedora_workstation_uv_upgrade
   changed_when: >-
     'Nothing to upgrade' not in fedora_workstation_uv_upgrade.stderr
-  tags:
-    - never
-    - uv_upgrade
